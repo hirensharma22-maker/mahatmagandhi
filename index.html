@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>મહાત્મા ગાંધીજી - 3D AR અનુભવ</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Noto Sans Gujarati', sans-serif;
+            user-select: none;
+        }
+        body {
+            overflow: hidden;
+            background: #000000;
+            color: #ffffff;
+        }
+        #videoElement {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            z-index: 1;
+            background: #000;
+        }
+        #arCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 2;
+            display: none;
+        }
+        #labels-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 3;
+            display: none;
+        }
+        .ar-label {
+            position: absolute;
+            transform: translate(-50%, -150%);
+            background: rgba(15, 23, 42, 0.88);
+            border: 1.5px solid #f59e0b;
+            color: #fff;
+            padding: 4px 12px;
+            border-radius: 14px;
+            font-size: 13px;
+            font-weight: 700;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+        }
+        .ar-label:hover {
+            background: #d97706;
+            transform: translate(-50%, -150%) scale(1.08);
+        }
+        /* Scanner Overlay */
+        #scannerOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.25);
+        }
+        .scan-box {
+            width: 78%;
+            max-width: 310px;
+            height: 360px;
+            border: 3px solid #f59e0b;
+            border-radius: 20px;
+            position: relative;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+            overflow: hidden;
+        }
+        .scan-line {
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, #ff9933, #ffffff, #138808, transparent);
+            position: absolute;
+            top: 0;
+            animation: scanAnim 2.2s infinite ease-in-out;
+            box-shadow: 0 0 14px #f59e0b;
+        }
+        @keyframes scanAnim {
+            0% { top: 0%; }
+            50% { top: 97%; }
+            100% { top: 0%; }
+        }
+        .scan-instruction {
+            margin-top: 18px;
+            background: rgba(15, 23, 42, 0.94);
+            border: 1.5px solid #f59e0b;
+            padding: 14px 18px;
+            border-radius: 16px;
+            text-align: center;
+            max-width: 92%;
+        }
+        .scan-instruction h2 {
+            font-size: 16px;
+            color: #fbbf24;
+            margin-bottom: 6px;
+        }
+        .scan-instruction p {
+            font-size: 13px;
+            color: #e2e8f0;
+            line-height: 1.45;
+        }
+        .cam-btn {
+            margin-top: 12px;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #000;
+            border: none;
+            padding: 11px 22px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.45);
+        }
+        .progress-bar-wrap {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.15);
+            border-radius: 6px;
+            margin-top: 10px;
+            overflow: hidden;
+            display: none;
+        }
+        .progress-bar-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff9933, #ffffff, #138808);
+            transition: width 0.25s;
+        }
+        /* Top Header */
+        .top-bar {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            z-index: 10;
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(8px);
+            padding: 10px 14px;
+            border-radius: 16px;
+            border: 1px solid rgba(245, 158, 11, 0.45);
+        }
+        .title-box h1 {
+            font-size: 15px;
+            color: #fbbf24;
+            font-weight: 700;
+        }
+        .title-box p {
+            font-size: 11px;
+            color: #cbd5e1;
+        }
+        .btn-group {
+            display: flex;
+            gap: 6px;
+        }
+        .action-btn {
+            background: rgba(30, 41, 59, 0.95);
+            color: white;
+            border: 1px solid #475569;
+            padding: 7px 11px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        /* Bottom Quick Selector */
+        .topic-bar {
+            position: fixed;
+            bottom: 14px;
+            left: 10px;
+            right: 10px;
+            z-index: 10;
+            display: none;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 8px;
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(8px);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            scrollbar-width: none;
+        }
+        .topic-bar::-webkit-scrollbar {
+            display: none;
+        }
+        .t-chip {
+            background: rgba(30, 41, 59, 0.9);
+            color: #f8fafc;
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .t-chip.active {
+            background: #f59e0b;
+            color: #000;
+            border-color: #f59e0b;
+        }
+        /* Info Modal Card */
+        #infoCard {
+            position: fixed;
+            bottom: 75px;
+            left: 50%;
+            transform: translateX(-50%) translateY(150%);
+            width: 92%;
+            max-width: 430px;
+            background: rgba(15, 23, 42, 0.96);
+            backdrop-filter: blur(12px);
+            border: 2px solid #f59e0b;
+            border-radius: 20px;
+            padding: 18px;
+            z-index: 20;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.85);
+            transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        #infoCard.show {
+            transform: translateX(-50%) translateY(0);
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.12);
+            padding-bottom: 8px;
+        }
+        .card-header h2 {
+            font-size: 19px;
+            color: #fbbf24;
+        }
+        .close-btn {
+            background: rgba(239, 68, 68, 0.2);
+            color: #f87171;
+            border: 1px solid #ef4444;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .stat-box {
+            background: rgba(30, 41, 59, 0.85);
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        .stat-box span {
+            display: block;
+            color: #94a3b8;
+            font-size: 11px;
+        }
+        .stat-box strong {
+            color: #fbbf24;
+            font-size: 13px;
+        }
+        .desc-text {
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: #f1f5f9;
+            margin-bottom: 14px;
+        }
+        .speak-btn {
+            width: 100%;
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <video id="videoElement" autoplay playsinline muted></video>
+    <canvas id="scanCanvas" style="display:none;"></canvas>
+
+    <!-- Scanner UI -->
+    <div id="scannerOverlay">
+        <div class="scan-box" id="scanBox">
+            <div class="scan-line"></div>
+        </div>
+        <div class="scan-instruction">
+            <h2>મહાત્મા ગાંધીજીનું ચિત્ર સ્કેન કરો</h2>
+            <p id="camStatusText">પાછળનો કેમેરો શરૂ કરવા નીચેના બટન પર ક્લિક કરો.</p>
+            <div class="progress-bar-wrap" id="scanProgressWrap">
+                <div class="progress-bar-fill" id="scanProgressFill"></div>
+            </div>
+            <button id="startCamBtn" class="cam-btn" onclick="openBackCamera()">📷 કેમેરો ચાલુ કરો</button>
+        </div>
+    </div>
+
+    <!-- 3D AR Canvas -->
+    <canvas id="arCanvas"></canvas>
+    <div id="labels-container"></div>
+
+    <!-- Top Bar -->
+    <div class="top-bar" id="topBar">
+        <div class="title-box">
+            <h1>રાષ્ટ્રપિતા મહાત્મા ગાંધી - 3D AR</h1>
+            <p>પ્રતીક પર ક્લિક કરો અથવા આંગળીથી ફેરવો</p>
+        </div>
+        <div class="btn-group">
+            <button id="toggleMotionBtn" class="action-btn">⏸️ થોભાવો</button>
+            <button onclick="resetScanner()" class="action-btn">🔄 ફરી સ્કેન</button>
+        </div>
+    </div>
+
+    <!-- Info Card -->
+    <div id="infoCard">
+        <div class="card-header">
+            <h2 id="tTitle">મહાત્મા ગાંધીજી</h2>
+            <button class="close-btn" onclick="closeCard()">✕</button>
+        </div>
+        <div class="stats-grid">
+            <div class="stat-box"><span id="lbl1">પૂરું નામ</span><strong id="val1">-</strong></div>
+            <div class="stat-box"><span id="lbl2">જન્મ તારીખ-સ્થળ</span><strong id="val2">-</strong></div>
+            <div class="stat-box"><span id="lbl3">માતા-પિતા</span><strong id="val3">-</strong></div>
+            <div class="stat-box"><span id="lbl4">મુખ્ય સિદ્ધાંત</span><strong id="val4">-</strong></div>
+        </div>
+        <p class="desc-text" id="tDesc"></p>
+        <button class="speak-btn" onclick="speakInfo()">🔊 વિગત સાંભળો</button>
+    </div>
+
+    <!-- Bottom Topic Bar -->
+    <div class="topic-bar" id="topicBar"></div>
+
+    <script>
+        const gandhiTopics = [
+            {
+                id: 'intro',
+                name: '🇮🇳 જીવન પરિચય',
+                type: 'medallion',
+                distance: 0,
+                speed: 0,
+                l1: 'પૂરું નામ', v1: 'મોહનદાસ કરમચંદ ગાંધી',
+                l2: 'જન્મ', v2: '૨ ઓક્ટોબર ૧૮૬૯ (પોરબંદર)',
+                l3: 'માતા - પિતા', v3: 'પૂતળીબાઈ અને કરમચંદ ગાંધી',
+                l4: 'ઉપાધિ', v4: 'રાષ્ટ્રપિતા અને બાપુ',
+                desc: 'મોહનદાસ કરમચંદ ગાંધી ભારતના સ્વાતંત્ર્ય સંગ્રામના મહાન નેતા અને રાષ્ટ્રપિતા હતા. તેમનો જન્મ ૨ ઓક્ટોબર ૧૮૬૯ ના રોજ ગુજરાતના પોરબંદરમાં થયો હતો. રવીન્દ્રનાથ ટાગોરે તેમને મહાત્મા અને સુભાષચંદ્ર બોઝે રાષ્ટ્રપિતાનું બિરુદ આપ્યું હતું.'
+            },
+            {
+                id: 'education',
+                name: '📚 શિક્ષણ વિચાર',
+                type: 'book',
+                distance: 9.5,
+                speed: 0.015,
+                l1: 'શિક્ષણ પદ્ધતિ', v1: 'નઈ તાલીમ (બુનિયાદી શિક્ષણ)',
+                l2: 'પ્રાથમિક શિક્ષણ', v2: '૭ વર્ષ અને માતૃભાષામાં',
+                l3: 'શિક્ષણનો હેતુ', v3: 'મન, મસ્તક અને હાથનો વિકાસ',
+                l4: 'પ્રસિદ્ધ પુસ્તક', v4: 'સત્યના પ્રયોગો (આત્મકથા)',
+                desc: 'ગાંધીજી માનતા હતા કે પ્રાથમિક અભ્યાસક્રમ ૭ વર્ષનો રાખવો જોઈએ અને શિક્ષણ હંમેશા માતૃભાષામાં જ આપવું જોઈએ. તેમણે નઈ તાલીમ દ્વારા પુસ્તકિયા જ્ઞાનની સાથે ઉદ્યોગ અને ચારિત્ર્ય ઘડતર પર ભાર મૂક્યો હતો.'
+            },
+            {
+                id: 'charkha',
+                name: '☸️ રેંટિયો અને ખાદી',
+                type: 'charkha',
+                distance: 14,
+                speed: 0.011,
+                l1: 'પ્રતીક', v1: 'સ્વદેશી અને સ્વાવલંબન',
+                l2: 'આશ્રમ', v2: 'સાબરમતી આશ્રમ (અમદાવાદ)',
+                l3: 'ખાદીનું મહત્વ', v3: 'ગ્રામ ઉદ્યોગ અને એકતા',
+                l4: 'સૂત્ર', v4: 'સ્વદેશી અપનાવો',
+                desc: 'રેંટિયો એ ગાંધીજીના સ્વાવલંબન અને સ્વદેશી આંદોલનનું મુખ્ય પ્રતીક હતો. તેમણે વિદેશી કાપડનો બહિષ્કાર કરી ખાદી કાંતવાનો અને પહેરવાનો સંદેશ આપ્યો, જેનાથી કરોડો ગ્રામીણ લોકોને રોજગારી મળી.'
+            },
+            {
+                id: 'satyagraha',
+                name: '🕊️ સત્ય અને અહિંસા',
+                type: 'glasses',
+                distance: 18.5,
+                speed: 0.008,
+                l1: 'મુખ્ય શસ્ત્ર', v1: 'સત્ય અને અહિંસા (સત્યાગ્રહ)',
+                l2: 'મુખ્ય આંદોલનો', v2: 'અસહકાર, દાંડીકૂચ, હિંદ છોડો',
+                l3: 'દાંડીકૂચ', v3: '૧૨ માર્ચ ૧૯૩૦ (મીઠાનો સત્યાગ્રહ)',
+                l4: 'વિશ્વ દિવસ', v4: 'આંતરરાષ્ટ્રીય અહિંસા દિવસ (૨ ઓક્ટોબર)',
+                desc: 'ગાંધીજીએ સત્ય અને અહિંસાના અમોઘ શસ્ત્ર વડે અંગ્રેજ શાસન સામે લડત આપી. ચંપારણ સત્યાગ્રહ, અસહકારનું આંદોલન, ઐતિહાસિક દાંડીકૂચ અને ૧૯૪૨ ની હિંદ છોડો ચળવળ દ્વારા ભારતને આઝાદી અપાવી.'
+            },
+            {
+                id: 'three_monkeys',
+                name: '🙈 ત્રણ વાંદરા (સંદેશ)',
+                type: 'pillar',
+                distance: 23,
+                speed: 0.006,
+                l1: 'પ્રથમ સંદેશ', v1: 'ખરાબ જોવું નહીં',
+                l2: 'બીજો સંદેશ', v2: 'ખરાબ સાંભળવું નહીં',
+                l3: 'ત્રીજો સંદેશ', v3: 'ખરાબ બોલવું નહીં',
+                l4: 'જીવનસૂત્ર', v4: 'મારું જીવન એ જ મારો સંદેશ',
+                desc: 'ગાંધીજીના ત્રણ વાંદરા આપણને જીવનમાં ખરાબ ન જોવાની, ખરાબ ન સાંભળવાની અને ખરાબ ન બોલવાની શીખ આપે છે. તેમનું જીવન સાદગી, સ્વચ્છતા, સર્વધર્મ સમભાવ અને માનવસેવાનું ઉત્તમ ઉદાહરણ છે.'
+            }
+        ];
+
+        const videoEl = document.getElementById('videoElement');
+        const scanCanvas = document.getElementById('scanCanvas');
+        const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+        let isScanning = false;
+        let arStarted = false;
+        let matchStreak = 0;
+        let activeStream = null;
+
+        async function openBackCamera() {
+            const statusText = document.getElementById('camStatusText');
+            const startBtn = document.getElementById('startCamBtn');
+
+            if (window.location.protocol === 'file:') {
+                statusText.innerHTML = '<span style="color:#f87171;">⚠️ ફાઈલ ફોનની મેમરી (file://) માંથી ખોલી છે. Chrome માં કેમેરો ચાલુ કરવા આ ફાઈલને <b>app.netlify.com/drop</b> પર મૂકીને ખોલો.</span>';
+                return;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                statusText.innerHTML = '<span style="color:#f87171;">⚠️ આ બ્રાઉઝર કેમેરા સપોર્ટ કરતું નથી. Google Chrome વાપરો.</span>';
+                return;
+            }
+
+            statusText.innerText = 'કેમેરાની પરમિશન માંગી રહ્યું છે... Allow દબાવો.';
+
+            try {
+                if (activeStream) {
+                    activeStream.getTracks().forEach(t => t.stop());
+                }
+
+                activeStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" },
+                    audio: false
+                });
+
+                videoEl.srcObject = activeStream;
+                videoEl.setAttribute('playsinline', true);
+                videoEl.muted = true;
+                await videoEl.play();
+
+                startBtn.style.display = 'none';
+                document.getElementById('scanProgressWrap').style.display = 'block';
+                statusText.innerText = 'કેમેરો ચાલુ થઈ ગયો છે! ગાંધીજીના ચિત્ર અને લાલ લખાણને ફ્રેમમાં રાખો...';
+                isScanning = true;
+                matchStreak = 0;
+                scanPosterLoop();
+
+            } catch (err) {
+                startBtn.style.display = 'inline-block';
+                statusText.innerHTML = `<span style="color:#f87171;">કેમેરો ચાલુ ન થયો (${err.name}).<br>ઉપર URL પાસે 🔒 પર ક્લિક કરી Camera ને Allow કરો અને ફરી બટન દબાવો.</span>`;
+            }
+        }
+
+        // Visual Signature Detection for Uploaded Gandhi Portrait + Red Gujarati Quote Below
+        function scanPosterLoop() {
+            if (!isScanning || arStarted) return;
+
+            if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA && videoEl.videoWidth > 0) {
+                const vw = videoEl.videoWidth;
+                const vh = videoEl.videoHeight;
+                const cropW = vw * 0.65;
+                const cropH = vh * 0.7;
+                const cropX = (vw - cropW) / 2;
+                const cropY = (vh - cropH) / 2;
+
+                scanCanvas.width = 100;
+                scanCanvas.height = 140;
+                scanCtx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, 100, 140);
+                const imgData = scanCtx.getImageData(0, 0, 100, 140).data;
+
+                let upperGrayscaleCount = 0;   // Black & white grayscale portrait in upper 65%
+                let upperLightWallCount = 0;   // Off-white wall background
+                let lowerRedTextCount = 0;     // Red Gujarati quote in lower 35%
+                let lowerBlueDashCount = 0;    // "- મહાત્મા" blue signature on bottom right
+
+                for (let y = 0; y < 140; y++) {
+                    for (let x = 0; x < 100; x++) {
+                        const idx = (y * 100 + x) * 4;
+                        const r = imgData[idx];
+                        const g = imgData[idx + 1];
+                        const b = imgData[idx + 2];
+
+                        const maxDiff = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+
+                        // Upper portrait region (y: 10..90)
+                        if (y >= 10 && y < 90 && x >= 12 && x <= 88) {
+                            // Grayscale tones (low color saturation)
+                            if (maxDiff < 25) {
+                                if (r >= 40 && r <= 175) upperGrayscaleCount++;
+                                if (r > 175) upperLightWallCount++;
+                            }
+                        }
+
+                        // Lower quote region (y: 88..130)
+                        if (y >= 88 && y <= 130 && x >= 5 && x <= 95) {
+                            // Red Gujarati text ("પ્રાથમિક અભ્યાસક્રમ...")
+                            if (r > 135 && r > g * 1.65 && r > b * 1.65) {
+                                lowerRedTextCount++;
+                            }
+                            // Blue "- મહા..." text on bottom right
+                            if (x > 60 && y > 105 && b > 115 && b > r * 1.35) {
+                                lowerBlueDashCount++;
+                            }
+                        }
+                    }
+                }
+
+                const isGandhiPosterMatched =
+                    upperGrayscaleCount > 1100 &&
+                    upperLightWallCount > 800 &&
+                    lowerRedTextCount > 110;
+
+                const scanBox = document.getElementById('scanBox');
+                const progressFill = document.getElementById('scanProgressFill');
+
+                if (isGandhiPosterMatched) {
+                    matchStreak++;
+                    scanBox.style.borderColor = '#10b981';
+                    progressFill.style.width = Math.min(matchStreak * 34, 100) + '%';
+                    document.getElementById('camStatusText').innerText = 'ગાંધીજીનું ચિત્ર ઓળખાયું! AR શરૂ થઈ રહ્યું છે...';
+
+                    if (matchStreak >= 3) {
+                        activateAR();
+                        return;
+                    }
+                } else {
+                    matchStreak = Math.max(0, matchStreak - 1);
+                    scanBox.style.borderColor = '#f59e0b';
+                    progressFill.style.width = (matchStreak * 34) + '%';
+                }
+            }
+            setTimeout(scanPosterLoop, 250);
+        }
+
+        function activateAR() {
+            if (arStarted) return;
+            arStarted = true;
+            isScanning = false;
+
+            document.getElementById('scannerOverlay').style.display = 'none';
+            document.getElementById('arCanvas').style.display = 'block';
+            document.getElementById('labels-container').style.display = 'block';
+            document.getElementById('topBar').style.display = 'flex';
+            document.getElementById('topicBar').style.display = 'flex';
+
+            if (navigator.vibrate) navigator.vibrate([80, 50, 80]);
+            animate();
+
+            // Automatically show Gandhi's Intro Card with voice after 0.6s
+            setTimeout(() => {
+                selectTopic(gandhiTopics[0]);
+            }, 600);
+        }
+
+        function resetScanner() {
+            arStarted = false;
+            isScanning = true;
+            matchStreak = 0;
+            closeCard();
+            document.getElementById('scanProgressFill').style.width = '0%';
+            document.getElementById('camStatusText').innerText = 'ગાંધીજીના ચિત્ર અને લાલ લખાણને ફ્રેમમાં રાખો...';
+            document.getElementById('scannerOverlay').style.display = 'flex';
+            document.getElementById('arCanvas').style.display = 'none';
+            document.getElementById('labels-container').style.display = 'none';
+            document.getElementById('topBar').style.display = 'none';
+            document.getElementById('topicBar').style.display = 'none';
+            scanPosterLoop();
+        }
+
+        // Three.js 3D AR Scene
+        const canvas = document.getElementById('arCanvas');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 18, 34);
+
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxDistance = 65;
+        controls.minDistance = 8;
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.3);
+        dirLight.position.set(10, 25, 15);
+        scene.add(dirLight);
+
+        const topicObjects = [];
+        const labelsContainer = document.getElementById('labels-container');
+        const topicBar = document.getElementById('topicBar');
+        let isPlaying = true;
+        let currentSelected = null;
+
+        // Helper to build 3D symbolic models for Gandhi AR
+        function create3DModel(topic) {
+            const group = new THREE.Group();
+
+            if (topic.type === 'medallion') {
+                // Tricolor Golden Medallion + Ashoka Chakra Spokes in Center
+                const baseGeo = new THREE.CylinderGeometry(3.4, 3.4, 0.5, 48);
+                const baseMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.25 });
+                const base = new THREE.Mesh(baseGeo, baseMat);
+                base.rotation.x = Math.PI / 2;
+                group.add(base);
+
+                // Saffron, White, Green Rings
+                const ringColors = [0xff9933, 0xffffff, 0x138808];
+                ringColors.forEach((col, idx) => {
+                    const rGeo = new THREE.TorusGeometry(3.8 + idx * 0.45, 0.14, 16, 64);
+                    const rMat = new THREE.MeshBasicMaterial({ color: col });
+                    group.add(new THREE.Mesh(rGeo, rMat));
+                });
+
+                // 24 Spokes Chakra
+                for (let i = 0; i < 24; i++) {
+                    const spokeGeo = new THREE.BoxGeometry(0.08, 6.2, 0.6);
+                    const spokeMat = new THREE.MeshBasicMaterial({ color: 0x1e3a8a });
+                    const spoke = new THREE.Mesh(spokeGeo, spokeMat);
+                    spoke.rotation.z = (i * Math.PI) / 12;
+                    group.add(spoke);
+                }
+            } else if (topic.type === 'book') {
+                // 3D Book ("સત્યના પ્રયોગો" & માતૃભાષા શિક્ષણ)
+                const coverGeo = new THREE.BoxGeometry(2.6, 3.4, 0.6);
+                const coverMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+                const book = new THREE.Mesh(coverGeo, coverMat);
+                const pagesGeo = new THREE.BoxGeometry(2.4, 3.2, 0.5);
+                const pagesMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7 });
+                const pages = new THREE.Mesh(pagesGeo, pagesMat);
+                pages.position.x = 0.12;
+                group.add(book, pages);
+            } else if (topic.type === 'charkha') {
+                // 3D Spinning Wheel (રેંટિયો)
+                const wheelGeo = new THREE.TorusGeometry(2.0, 0.18, 16, 48);
+                const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.5 });
+                const wheel = new THREE.Mesh(wheelGeo, woodMat);
+                group.add(wheel);
+
+                for (let i = 0; i < 8; i++) {
+                    const sGeo = new THREE.CylinderGeometry(0.06, 0.06, 3.9, 8);
+                    const spoke = new THREE.Mesh(sGeo, woodMat);
+                    spoke.rotation.z = (i * Math.PI) / 4;
+                    group.add(spoke);
+                }
+                const baseBoard = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.3, 1.4), woodMat);
+                baseBoard.position.y = -2.1;
+                group.add(baseBoard);
+            } else if (topic.type === 'glasses') {
+                // 3D Round Gandhi Glasses (ગાંધીજીના ગોળ ચશ્મા)
+                const frameMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8, roughness: 0.2 });
+                const lensMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 });
+
+                const leftRim = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.12, 16, 36), frameMat);
+                leftRim.position.x = -1.4;
+                const rightRim = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.12, 16, 36), frameMat);
+                rightRim.position.x = 1.4;
+
+                const leftLens = new THREE.Mesh(new THREE.CircleGeometry(1.05, 32), lensMat);
+                leftLens.position.x = -1.4;
+                const rightLens = new THREE.Mesh(new THREE.CircleGeometry(1.05, 32), lensMat);
+                rightLens.position.x = 1.4;
+
+                const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.8, 12), frameMat);
+                bridge.rotation.z = Math.PI / 2;
+
+                group.add(leftRim, rightRim, leftLens, rightLens, bridge);
+            } else if (topic.type === 'pillar') {
+                // 3 Golden Spheres representing the 3 Wise Monkeys
+                const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.3 });
+                [-1.6, 0, 1.6].forEach((xPos, i) => {
+                    const s = new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 24), goldMat);
+                    s.position.set(xPos, i === 1 ? 0.5 : 0, 0);
+                    group.add(s);
+                });
+            }
+
+            // Invisible hit sphere for easy tapping
+            const hitMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(3.2, 16, 16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitMesh.userData = topic;
+            group.add(hitMesh);
+
+            return { group, hitMesh };
+        }
+
+        gandhiTopics.forEach((topic, index) => {
+            if (topic.distance > 0) {
+                const orbitGeo = new THREE.RingGeometry(topic.distance - 0.07, topic.distance + 0.07, 96);
+                const orbitMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+                const orbitMesh = new THREE.Mesh(orbitGeo, orbitMat);
+                orbitMesh.rotation.x = Math.PI / 2;
+                scene.add(orbitMesh);
+            }
+
+            const { group, hitMesh } = create3DModel(topic);
+            scene.add(group);
+
+            const label = document.createElement('div');
+            label.className = 'ar-label';
+            label.innerText = topic.name;
+            label.onclick = () => selectTopic(topic);
+            labelsContainer.appendChild(label);
+
+            const chip = document.createElement('button');
+            chip.className = 't-chip';
+            chip.innerText = topic.name;
+            chip.id = 'chip-' + topic.id;
+            chip.onclick = () => selectTopic(topic);
+            topicBar.appendChild(chip);
+
+            topicObjects.push({
+                group,
+                hitMesh,
+                topic,
+                angle: index * 1.4,
+                label
+            });
+        });
+
+        // Tap on 3D Objects
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        window.addEventListener('click', (e) => {
+            if (!arStarted) return;
+            if (e.target.closest('.top-bar') || e.target.closest('.topic-bar') || e.target.closest('#infoCard') || e.target.closest('.ar-label')) return;
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(topicObjects.map(o => o.hitMesh));
+            if (intersects.length > 0) {
+                selectTopic(intersects[0].object.userData);
+            }
+        });
+
+        function selectTopic(topic) {
+            currentSelected = topic;
+            document.getElementById('tTitle').innerText = topic.name;
+            document.getElementById('lbl1').innerText = topic.l1;
+            document.getElementById('val1').innerText = topic.v1;
+            document.getElementById('lbl2').innerText = topic.l2;
+            document.getElementById('val2').innerText = topic.v2;
+            document.getElementById('lbl3').innerText = topic.l3;
+            document.getElementById('val3').innerText = topic.v3;
+            document.getElementById('lbl4').innerText = topic.l4;
+            document.getElementById('val4').innerText = topic.v4;
+            document.getElementById('tDesc').innerText = topic.desc;
+
+            document.querySelectorAll('.t-chip').forEach(c => c.classList.remove('active'));
+            const activeChip = document.getElementById('chip-' + topic.id);
+            if (activeChip) {
+                activeChip.classList.add('active');
+                activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            }
+
+            document.getElementById('infoCard').classList.add('show');
+            speakInfo();
+        }
+
+        function closeCard() {
+            document.getElementById('infoCard').classList.remove('show');
+            window.speechSynthesis.cancel();
+        }
+
+        function speakInfo() {
+            if (!currentSelected || !('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(`${currentSelected.name}. ${currentSelected.desc}`);
+            utterance.lang = 'gu-IN';
+            utterance.rate = 0.95;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        document.getElementById('toggleMotionBtn').onclick = function() {
+            isPlaying = !isPlaying;
+            this.innerText = isPlaying ? '⏸️ થોભાવો' : '▶️ ચલાવો';
+        };
+
+        function animate() {
+            if (!arStarted) return;
+            requestAnimationFrame(animate);
+
+            topicObjects.forEach(item => {
+                if (isPlaying) {
+                    item.angle += item.topic.speed;
+                    item.group.rotation.y += 0.015;
+                }
+                if (item.topic.distance > 0) {
+                    item.group.position.x = Math.cos(item.angle) * item.topic.distance;
+                    item.group.position.z = Math.sin(item.angle) * item.topic.distance;
+                }
+
+                const vector = item.group.position.clone();
+                vector.y += 3.2;
+                vector.project(camera);
+
+                if (vector.z < 1) {
+                    const x = (vector.x * 0.5 + 0.5) * window.innerWidth;
+                    const y = (-(vector.y * 0.5) + 0.5) * window.innerHeight;
+                    item.label.style.display = 'block';
+                    item.label.style.left = `${x}px`;
+                    item.label.style.top = `${y}px`;
+                } else {
+                    item.label.style.display = 'none';
+                }
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.addEventListener('load', openBackCamera);
+    </script>
+</body>
+</html>
